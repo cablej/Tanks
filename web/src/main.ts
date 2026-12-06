@@ -1,7 +1,7 @@
 import './style.css';
 import { art } from './assets';
 import { campaigns, type Point } from './content';
-import { buyUpgrade, loadProgress, MAX_UPGRADE, newCheckpoint, newProgress, resolveRound, saveProgress, type Checkpoint, type Upgrade, upgradeNames } from './progress';
+import { buyUpgrade, loadProgress, MAX_UPGRADE, newCheckpoint, newProgress, resolveRound, saveProgress, type Checkpoint, type Upgrade, upgradeCost, upgradeNames } from './progress';
 import { createRenderer, type Joystick } from './renderer';
 import { aim, createGame, fire, type Game, HEIGHT, shotLimit, step, WIDTH } from './simulation';
 
@@ -150,7 +150,7 @@ function showShop(): void {
   list.replaceChildren();
   for (const [index, name] of upgradeNames.entries()) {
     const level = progress.upgrades[index];
-    const cost = (level + 1) * 75;
+    const cost = upgradeCost(level);
     const row = document.createElement('div');
     row.className = 'upgrade';
     const label = document.createElement('div');

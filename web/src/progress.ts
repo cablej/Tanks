@@ -50,9 +50,13 @@ export function saveProgress(storage: Storage, progress: Progress): void {
   }
 }
 
+export function upgradeCost(level: number): number {
+  return (level + 1) * 75;
+}
+
 export function buyUpgrade(progress: Progress, upgrade: Upgrade): boolean {
   const current = progress.upgrades[upgrade];
-  const cost = (current + 1) * 75;
+  const cost = upgradeCost(current);
   if (current >= MAX_UPGRADE || progress.points < cost) return false;
   progress.points -= cost;
   progress.upgrades[upgrade]++;
