@@ -48,6 +48,21 @@ it('contains 50 arenas with non-overlapping spawns connected around cover', () =
   }
 });
 
+it('keeps enemy spawns below the HUD strip and outside the resting joystick', () => {
+  const levels = campaigns.flatMap(pack => pack.levels);
+  const hudBottom = 45;
+  const joystick = { x: 50, y: 270, radius: 35 };
+  for (const [index, level] of levels.entries()) {
+    for (const { type, spawn } of level.enemies) {
+      const [length, width] = type.turret ?? [17.68, 5];
+      const radius = Math.max(Math.hypot(12.5, 12.5), Math.hypot(length, width / 2));
+      const context = `level ${index + 1}: ${type.id} at ${spawn.x},${spawn.y}`;
+      expect(spawn.y - radius, context).toBeGreaterThanOrEqual(hudBottom);
+      expect(Math.hypot(spawn.x - joystick.x, spawn.y - joystick.y) - radius, context).toBeGreaterThanOrEqual(joystick.radius);
+    }
+  }
+});
+
 it('introduces the Wii-inspired roster in order and increases encounter density', () => {
   const levels = campaigns.flatMap(pack => pack.levels);
   const intro = Object.fromEntries(['brown', 'gray', 'marine', 'yellow', 'pink', 'green', 'violet', 'white', 'black'].map(id => [
