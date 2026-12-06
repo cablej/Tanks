@@ -21,7 +21,7 @@ On the home screen, press **U** to open upgrades. Press **1**, **2**, or **3** t
 
 Run `npm test` for simulation and save tests, `npm run build` to build the static site into `web/dist/`, and `npm run preview` to preview it.
 
-The first two arenas use measurements and colors from the original iPhone screenshots in `Tanks/Images.xcassets`. The original `levels.txt` and `tanktypes.txt` were served from `http://Montablo.eu5.org/Tanks/` and are no longer available there. The other 48 layouts are original arenas inspired by the Wii Play Tanks campaign, with bank-shot snipers, mine-layers, stealth tanks, and breakable cover. Clear the first pack to progress into the second with your remaining lives. The two red tanks visible in the second screenshot are AI allies in this solo port. The original Game Center icon is visible but does not open Apple leaderboards.
+The first two arenas use measurements and colors from the original iPhone screenshots in `Tanks/Images.xcassets`. The original `levels.txt` and `tanktypes.txt` were served from `http://Montablo.eu5.org/Tanks/` and are no longer available there. The other 48 layouts are original block-grid arenas inspired by the Wii Play Tanks campaign. The [Wii roster reference](https://strategywiki.org/wiki/Wii_Play/Tanks!) informs the order, weapons, ricochets, and ammo limits; movement and timing are tuned for this port. Clear the first pack to progress into the second with your remaining lives. The two red tanks visible in the second screenshot are AI allies in this solo port. The original Game Center icon is visible but does not open Apple leaderboards.
 
 ### Build the iOS app
 

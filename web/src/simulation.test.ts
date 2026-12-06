@@ -5,7 +5,9 @@ import { createGame, fire, layMine, shotLimit, step } from './simulation';
 
 const still = { x: 0, y: 0 };
 const sentry = campaigns[0].levels[0].enemies[0].type;
-const scout = campaigns.flatMap(pack => pack.levels).flatMap(level => level.enemies).find(enemy => enemy.type.id === 'gray')!.type;
+const roster = campaigns.flatMap(pack => pack.levels).flatMap(level => level.enemies);
+const tankType = (id: string) => roster.find(enemy => enemy.type.id === id)!.type;
+const scout = tankType('gray');
 function arena(overrides: Partial<Level> = {}): Level {
   return {
     name: 'Arena',
@@ -122,5 +124,55 @@ describe('tank simulation', () => {
     step(game, .4, still);
     expect(game.mines[0].owner).toBe(1);
     expect(game.mines[0].x).not.toBe(game.enemies[0].x);
+  });
+
+  it('gives marine tanks fast rockets with zero bounces and one active shot', () => {
+    const game = createGame(arena({ enemies: [{ spawn: { x: 120, y: 60 }, type: tankType('marine') }] }), undefined, [], () => .5);
+    const [marine] = game.enemies;
+    expect(fire(game, marine, { x: 220, y: 60 })).toBe(true);
+    expect(fire(game, marine, { x: 220, y: 60 })).toBe(false);
+    expect(game.bullets[0]).toMatchObject({ rocket: true, ricochets: 0 });
+    expect(game.bullets[0].vx).toBeGreaterThan(200);
+    step(game, .5, still);
+    expect(game.bullets).toHaveLength(0);
+  });
+
+  it('fires three quick pink shots before returning to the normal cooldown', () => {
+    const game = createGame(arena({ enemies: [{ spawn: { x: 219, y: 60 }, type: { ...tankType('pink'), canMove: false } }] }), undefined, [], () => .5);
+    game.enemies[0].fireIn = 0;
+    step(game, .4, still);
+    expect(game.bullets).toHaveLength(3);
+    expect(game.enemies[0].fireIn).toBeGreaterThan(1);
+    expect(game.bullets.every(bullet => bullet.ricochets === 1)).toBe(true);
+  });
+
+  it('banks a green rocket twice around an obstructed line of fire', () => {
+    const game = createGame(arena({
+      player: { x: 40, y: 90 },
+      walls: [{ x: 105, y: 68, w: 22, h: 44 }],
+      enemies: [{ spawn: { x: 195, y: 90 }, type: tankType('green') }],
+    }), undefined, [], () => .5);
+    game.enemies[0].fireIn = 0;
+    step(game, .025, still);
+    expect(game.bullets[0]).toMatchObject({ ricochets: 2, rocket: true });
+    const ricochets = new Set<number>();
+    for (let i = 0; i < 100 && game.status === 'active'; i++) {
+      step(game, .02, still);
+      if (game.bullets[0]) ricochets.add(game.bullets[0].ricochets);
+    }
+    expect(ricochets).toEqual(new Set([2, 1, 0]));
+    expect(game.status).toBe('lost');
+  });
+
+  it('limits mine inventories per tank and lets fast black tanks dodge aimed shots', () => {
+    const game = createGame(arena({ enemies: [{ spawn: { x: 150, y: 60 }, type: tankType('black') }] }), undefined, [], () => .5);
+    const [black] = game.enemies;
+    black.fireIn = 10;
+    fire(game, game.player, black);
+    step(game, .18, still);
+    expect(Math.abs(black.y - 60)).toBeGreaterThan(18);
+    for (const [x, expected] of [[140, true], [169, true], [195, false]] as const) {
+      expect(layMine(game, Object.assign(black, { x }))).toBe(expected);
+    }
   });
 });

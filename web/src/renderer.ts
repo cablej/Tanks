@@ -1,5 +1,5 @@
 import { art } from './assets';
-import type { Point } from './content';
+import type { Point, TankType } from './content';
 import { MAX_UPGRADE, type Progress, type Upgrade, upgradeCost } from './progress';
 import { HEIGHT, type Game, type Tank, shotLimit, WIDTH } from './simulation';
 
@@ -53,15 +53,30 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     ctx.fillText(text, x, y);
   };
 
-  const tank = (entity: Tank, color: string) => {
+  const tank = (entity: Tank, color: string, type?: TankType) => {
     if (!entity.alive) return;
     ctx.save();
     ctx.translate(entity.x, entity.y);
+    if (type?.tread) {
+      ctx.fillStyle = type.tread;
+      ctx.fillRect(-12.5, -12.5, 25, 25);
+    }
     ctx.fillStyle = color;
-    ctx.fillRect(-12.5, -12.5, 25, 25);
+    if (type?.tread) {
+      ctx.fillRect(-9.5, -11.5, 19, 23);
+      ctx.fillStyle = type.cap;
+      ctx.fillRect(-5, -5, 10, 10);
+    } else {
+      ctx.fillRect(-12.5, -12.5, 25, 25);
+    }
     ctx.rotate(entity.angle);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, 17.68, 5);
+    const [length, width] = type?.turret ?? [17.68, 5];
+    ctx.fillStyle = type?.tread ?? '#000';
+    ctx.fillRect(0, type?.turret ? -width / 2 : 0, length, width);
+    if (type?.cap) {
+      ctx.fillStyle = type.cap;
+      ctx.fillRect(length - 3, -width / 2, 3, width);
+    }
     ctx.restore();
   };
 
@@ -166,7 +181,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx.fillRect(-12, -11, 6, 2);
           ctx.fillRect(-12, 9, 6, 2);
           ctx.restore();
-        } else tank(entity, entity.type.color);
+        } else tank(entity, entity.type.color, entity.type);
       }
       tank(game.player, '#0433ff');
 
@@ -185,7 +200,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx.save();
         ctx.translate(shot.x, shot.y);
         ctx.rotate(Math.atan2(shot.vy, shot.vx));
-        sprite(art.shell, { x: 0, y: 0 }, 8, 5);
+        if (shot.rocket) {
+          ctx.fillStyle = '#f7a044';
+          ctx.fillRect(-9, -1, 5, 2);
+          ctx.fillStyle = '#272830';
+          ctx.fillRect(-4, -2, 8, 4);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(2, -1, 4, 2);
+        } else sprite(art.shell, { x: 0, y: 0 }, 8, 5);
         ctx.restore();
       }
 

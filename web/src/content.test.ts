@@ -47,3 +47,13 @@ it('contains 50 arenas with non-overlapping spawns connected around cover', () =
     }
   }
 });
+
+it('introduces the Wii-inspired roster in order and increases encounter density', () => {
+  const levels = campaigns.flatMap(pack => pack.levels);
+  const intro = Object.fromEntries(['brown', 'gray', 'marine', 'yellow', 'pink', 'green', 'violet', 'white', 'black'].map(id => [
+    id, 1 + levels.findIndex(level => level.enemies.some(enemy => enemy.type.id === id)),
+  ]));
+  expect(intro).toEqual({ brown: 3, gray: 3, marine: 5, yellow: 8, pink: 10, green: 12, violet: 15, white: 20, black: 50 });
+  expect(levels.slice(20, 33).every(level => level.enemies.length >= 4)).toBe(true);
+  expect(levels.slice(33).every(level => level.enemies.length >= 5)).toBe(true);
+});
