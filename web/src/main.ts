@@ -100,7 +100,7 @@ function finish(outcome: 'won' | 'lost'): void {
   progress.checkpoints[campaign.id] = checkpoint;
   if (result.complete && outcome === 'won' && pack + 1 < campaigns.length) {
     const next = campaigns[pack + 1];
-    progress.checkpoints[next.id] = { ...newCheckpoint(), lives: carry };
+    progress.checkpoints[next.id] ??= { ...newCheckpoint(), lives: carry };
     advanceRound = () => {
       pack++;
       checkpoint = progress.checkpoints[next.id];
