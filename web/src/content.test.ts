@@ -87,3 +87,52 @@ it('uses non-overlapping grid cover and ramps up the amount of cover across the 
     expect(bands[i].cork).toBeGreaterThan(bands[i - 1].cork);
   }
 });
+
+it('does not reuse large cover arrangements across arenas or across entire halves', () => {
+  const levels = campaigns.flatMap(pack => pack.levels);
+  const regions = [
+    { name: 'whole arena', col: 0, row: 0, width: 22, height: 12, minimum: 16, limit: .5 },
+    { name: 'left half', col: 0, row: 0, width: 11, height: 12, minimum: 12, limit: .56 },
+    { name: 'right half', col: 11, row: 0, width: 11, height: 12, minimum: 12, limit: .56 },
+    { name: 'top half', col: 0, row: 0, width: 22, height: 6, minimum: 12, limit: .56 },
+    { name: 'bottom half', col: 0, row: 6, width: 22, height: 6, minimum: 12, limit: .56 },
+  ];
+  for (const { name, col, row, width, height, minimum, limit } of regions) {
+    const signatures = levels.map(level => {
+      const cover = [...level.walls, ...(level.blocks ?? [])];
+      const tiles = new Set<number>();
+      for (let r = row; r < row + height; r++) {
+        for (let c = col; c < col + width; c++) {
+          const x = 21.5 + c * 25;
+          const y = 22.5 + r * 25;
+          if (cover.some(w => x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h)) tiles.add(r * 22 + c);
+        }
+      }
+      return tiles;
+    });
+    for (const [i, first] of signatures.entries()) {
+      for (let j = i + 1; j < signatures.length; j++) {
+        const second = signatures[j];
+        const shared = [...first].filter(tile => second.has(tile)).length;
+        if (shared < minimum) continue;
+        const label = `levels ${i + 1} and ${j + 1}: ${name}`;
+        expect(shared / (first.size + second.size - shared), label).toBeLessThan(limit);
+      }
+    }
+  }
+});
+
+it('varies starting positions across all sides and the middle of the arena', () => {
+  const starts = campaigns.flatMap(pack => pack.levels).map(level => level.player);
+  expect(new Set(starts.map(({ x, y }) => `${x},${y}`)).size).toBe(starts.length);
+  const sides = starts.map(({ x, y }) => x < 130 ? 'left' : x > 438 ? 'right' : y < 85 ? 'top' : y > 235 ? 'bottom' : 'middle');
+  expect(new Set(sides)).toEqual(new Set(['left', 'right', 'top', 'bottom', 'middle']));
+});
+
+it('fields six to eight enemies in every arena from level 40 onwards', () => {
+  const levels = campaigns.flatMap(pack => pack.levels);
+  for (const level of levels.slice(39)) {
+    expect(level.enemies.length, level.name).toBeGreaterThanOrEqual(6);
+    expect(level.enemies.length, level.name).toBeLessThanOrEqual(8);
+  }
+});
