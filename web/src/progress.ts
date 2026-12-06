@@ -1,4 +1,4 @@
-import { campaigns } from './content';
+import { campaigns, type Level } from './content';
 
 export const upgradeNames = ['Tank speed', 'Bullet speed', 'Bullet count'] as const;
 export const MAX_UPGRADE = 4;
@@ -24,20 +24,29 @@ export function startCampaign(progress: Progress, pack: number, lives = START_LI
 }
 
 const storageKey = 'simply-tanks:v1';
+type SavedProgress = Omit<Progress, 'checkpoints'> & {
+  checkpoints: Record<string, Checkpoint & { roster?: string }>;
+};
+
+function rosterKey(level: Level): string {
+  return JSON.stringify(level.enemies.map(({ type, spawn }) => [type.id, spawn.x, spawn.y]));
+}
 
 export function loadProgress(storage: Storage): Progress {
   try {
-    const value = JSON.parse(storage.getItem(storageKey) ?? 'null') as Partial<Progress> | null;
+    const value = JSON.parse(storage.getItem(storageKey) ?? 'null') as Partial<SavedProgress> | null;
     if (!value || !Number.isInteger(value.points) || value.points! < 0 ||
         !Array.isArray(value.upgrades) || value.upgrades.length !== 3 ||
         !value.upgrades.every(n => Number.isInteger(n) && n >= 0 && n <= MAX_UPGRADE)) return newProgress();
     const checkpoints: Progress['checkpoints'] = {};
     for (const { id, levels } of campaigns) {
       const saved = value.checkpoints?.[id];
-      if (saved && Number.isInteger(saved.level) && saved.level >= 0 && saved.level < levels.length &&
-          Number.isInteger(saved.lives) && saved.lives > 0 &&
-          Array.isArray(saved.removed) && saved.removed.every(n => Number.isInteger(n) && n > 0 && n <= levels[saved.level].enemies.length)) {
-        checkpoints[id] = saved;
+      if (!saved || !Number.isInteger(saved.level) || saved.level < 0 || saved.level >= levels.length ||
+          !Number.isInteger(saved.lives) || saved.lives <= 0) continue;
+      const level = levels[saved.level];
+      const removed = saved.roster === rosterKey(level) ? saved.removed : [];
+      if (Array.isArray(removed) && removed.every(n => Number.isInteger(n) && n > 0 && n <= level.enemies.length)) {
+        checkpoints[id] = { level: saved.level, lives: saved.lives, removed };
       }
     }
     return { points: value.points!, upgrades: value.upgrades, tutorialSeen: value.tutorialSeen === true, checkpoints };
@@ -48,7 +57,12 @@ export function loadProgress(storage: Storage): Progress {
 
 export function saveProgress(storage: Storage, progress: Progress): void {
   try {
-    storage.setItem(storageKey, JSON.stringify(progress));
+    const checkpoints: SavedProgress['checkpoints'] = {};
+    for (const { id, levels } of campaigns) {
+      const checkpoint = progress.checkpoints[id];
+      if (checkpoint) checkpoints[id] = { ...checkpoint, roster: rosterKey(levels[checkpoint.level]) };
+    }
+    storage.setItem(storageKey, JSON.stringify({ ...progress, checkpoints }));
   } catch {
     // A blocked or full storage does not interrupt the run.
   }

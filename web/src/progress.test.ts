@@ -106,3 +106,12 @@ it('resumes a legacy Gauntlet checkpoint without changing its format', () => {
   const result = recordCampaignRound(progress, 0, trainingFinal, 'won', []);
   expect(result.nextCheckpoint).toEqual(newCheckpoint());
 });
+
+it.each([undefined, 'different roster'])('keeps stage and lives but discards defeated slots with roster %s', roster => {
+  const saved = newProgress();
+  const checkpoint = { level: 4, lives: 5, removed: [1, 2], roster };
+  saved.checkpoints[gauntlet.id] = checkpoint;
+  const progress = loadProgress({ getItem: () => JSON.stringify(saved) } as unknown as Storage);
+
+  expect(startCampaign(progress, 1)).toEqual({ level: 4, lives: 5, removed: [] });
+});
