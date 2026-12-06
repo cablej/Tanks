@@ -2,6 +2,7 @@
 body {
   margin: 0;
   width: 100vw;
+  height: 100vh;
   height: 100dvh;
   display: grid;
   place-items: center;
@@ -9,7 +10,9 @@ body {
 }
 canvas {
   display: block;
+  width: min(100vw, calc(100vh * 568 / 320));
   width: min(100vw, calc(100dvh * 568 / 320));
+  height: min(100vh, calc(100vw * 320 / 568));
   height: min(100dvh, calc(100vw * 320 / 568));
   background: #fff;
   touch-action: none;
