@@ -17,7 +17,6 @@ let screen: Screen = progress.tutorialSeen ? 'home' : 'tutorial';
 let lesson = 0;
 let alert: ShopAlert | undefined;
 let pack = 0;
-let selected = progress.checkpoints[campaigns[0].id]?.level ?? 0;
 let checkpoint = newCheckpoint();
 let game: Game | undefined;
 let playedLevel = 1;
@@ -51,8 +50,6 @@ function setScreen(next: Screen): void {
 }
 
 function home(): void {
-  const campaign = campaigns[pack];
-  selected = progress.checkpoints[campaign.id]?.level ?? 0;
   scroll = 0;
   settle = undefined;
   setScreen('home');
@@ -61,10 +58,7 @@ function home(): void {
 function turnPage(direction: number): void {
   const next = Math.min(campaigns.length - 1, Math.max(0, pack + direction));
   scroll += (next - pack) * WIDTH * .75;
-  if (next !== pack) {
-    pack = next;
-    selected = progress.checkpoints[campaigns[pack].id]?.level ?? 0;
-  }
+  pack = next;
   settle = { from: scroll, started: performance.now() };
 }
 
@@ -81,9 +75,7 @@ function startRound(): void {
 
 function play(): void {
   const id = campaigns[pack].id;
-  const saved = progress.checkpoints[id];
-  checkpoint = saved?.level === selected ? saved : newCheckpoint(selected);
-  progress.checkpoints[id] = checkpoint;
+  checkpoint = progress.checkpoints[id] ??= newCheckpoint();
   persist();
   startRound();
 }
@@ -281,10 +273,7 @@ window.addEventListener('keydown', event => {
     else if (code === 'Escape') { progress.tutorialSeen = true; persist(); home(); }
   } else if (screen === 'home' && !event.repeat) {
     if (code === 'ArrowRight' || code === 'ArrowLeft') turnPage(code === 'ArrowRight' ? 1 : -1);
-    else if (code === 'ArrowUp' || code === 'ArrowDown') {
-      const count = campaigns[pack].levels.length;
-      selected = (selected + count + (code === 'ArrowUp' ? 1 : -1)) % count;
-    } else if (code === 'Enter' || code === 'Space') play();
+    else if (code === 'Enter' || code === 'Space') play();
     else if (code === 'KeyU') openShop();
   } else if (screen === 'shop' && !event.repeat) {
     if (alert) {
