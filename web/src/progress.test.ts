@@ -55,7 +55,7 @@ it('carries lives and the bonus into a fresh Gauntlet after completing it', () =
   expect(progress.checkpoints[gauntlet.id]).toBeUndefined();
   const result = recordCampaignRound(progress, 0, trainingFinal, 'won', []);
   expect(result.nextCheckpoint).toEqual({ level: 0, lives: 7, removed: [] });
-  expect(progress.checkpoints[gauntlet.id]).toBeUndefined();
+  expect(progress.checkpoints[gauntlet.id]).toEqual(result.nextCheckpoint);
 });
 
 it('carries lives into the Gauntlet after leaving it without completing a round', () => {
@@ -65,7 +65,22 @@ it('carries lives into the Gauntlet after leaving it without completing a round'
 
   const result = recordCampaignRound(progress, 0, trainingFinal, 'won', []);
   expect(result.nextCheckpoint).toEqual({ level: 0, lives: 7, removed: [] });
-  expect(progress.checkpoints[gauntlet.id]).toBeUndefined();
+  expect(progress.checkpoints[gauntlet.id]).toEqual(result.nextCheckpoint);
+});
+
+it('restores the carried lives after leaving before the first Gauntlet round ends', () => {
+  const progress = newProgress();
+  let encoded: string | null = null;
+  const storage = {
+    getItem: () => encoded,
+    setItem: (_key: string, value: string) => { encoded = value; },
+  } as Storage;
+
+  recordCampaignRound(progress, 0, trainingFinal, 'won', []);
+  saveProgress(storage, progress);
+
+  const reopened = loadProgress(storage);
+  expect(startCampaign(reopened, 1)).toEqual({ level: 0, lives: 7, removed: [] });
 });
 
 it('preserves three lives after a first-level Gauntlet loss with no defeated rivals', () => {

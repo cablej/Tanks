@@ -99,8 +99,9 @@ export function recordCampaignRound(progress: Progress, pack: number, checkpoint
   } else {
     progress.checkpoints[id] = result.checkpoint;
   }
-  const nextCheckpoint = result.complete && outcome === 'won' && campaigns[pack + 1]
-    ? startCampaign(progress, pack + 1, checkpoint.lives + Number(result.bonusLife))
+  const next = campaigns[pack + 1];
+  const nextCheckpoint = result.complete && outcome === 'won' && next
+    ? progress.checkpoints[next.id] ??= startCampaign(progress, pack + 1, checkpoint.lives + Number(result.bonusLife))
     : undefined;
   return { ...result, nextCheckpoint };
 }
