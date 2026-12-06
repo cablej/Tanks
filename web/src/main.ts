@@ -130,6 +130,16 @@ function askUpgrade(index: Upgrade): void {
   alert = { upgrade: index, available: progress.upgrades[index] < MAX_UPGRADE && progress.points >= upgradeCost(progress.upgrades[index]) };
 }
 
+function openShop(): void {
+  alert = undefined;
+  setScreen('shop');
+}
+
+function closeUpgrade(confirm: boolean): void {
+  if (confirm && alert?.available && buyUpgrade(progress, alert.upgrade)) persist();
+  alert = undefined;
+}
+
 function inBox(p: Point, center: Point, width: number, height = width): boolean {
   return Math.abs(p.x - center.x) < width / 2 && Math.abs(p.y - center.y) < height / 2;
 }
@@ -141,8 +151,7 @@ function at(e: PointerEvent): Point {
 
 function homeTap(point: Point): void {
   if (inBox(point, centers.upgrade, 64)) {
-    alert = undefined;
-    setScreen('shop');
+    openShop();
   } else if (inBox(point, centers.tutorial, 64)) {
     tutorial();
   } else if (inBox(point, centers.gameCenter, 64)) {
@@ -156,8 +165,7 @@ function homeTap(point: Point): void {
 function shopTap(point: Point): void {
   if (alert) {
     if (inBox(point, { x: WIDTH / 2, y: HEIGHT / 2 + 37 }, 270, 44)) {
-      if (alert.available && point.x > WIDTH / 2 && buyUpgrade(progress, alert.upgrade)) persist();
-      alert = undefined;
+      closeUpgrade(point.x > WIDTH / 2);
     }
   } else if (inBox(point, centers.back, 64)) {
     home();
@@ -260,10 +268,13 @@ canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('lostpointercapture', release);
 
 const movement = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+const upgradeKeys = ['Digit1', 'Digit2', 'Digit3'];
 window.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const { code } = event;
-  if (![...movement, 'Enter', 'Space', 'Escape', 'KeyM'].includes(code)) return;
+  if (![...movement, 'Enter', 'Space', 'Escape', 'KeyM'].includes(code) &&
+      !(screen === 'home' && code === 'KeyU') &&
+      !(screen === 'shop' && upgradeKeys.includes(code))) return;
   event.preventDefault();
   if (screen === 'tutorial' && !event.repeat) {
     if (code === 'Enter' || code === 'Space') advanceLesson();
@@ -274,9 +285,16 @@ window.addEventListener('keydown', event => {
       const count = campaigns[pack].levels.length;
       selected = (selected + count + (code === 'ArrowUp' ? 1 : -1)) % count;
     } else if (code === 'Enter' || code === 'Space') play();
-  } else if (screen === 'shop' && code === 'Escape') {
-    if (alert) alert = undefined;
-    else home();
+    else if (code === 'KeyU') openShop();
+  } else if (screen === 'shop' && !event.repeat) {
+    if (alert) {
+      if (code === 'Enter' || code === 'Space') closeUpgrade(true);
+      else if (code === 'Escape') closeUpgrade(false);
+    } else if (code === 'Escape') home();
+    else {
+      const row = upgradeKeys.indexOf(code);
+      if (row >= 0) askUpgrade(row as Upgrade);
+    }
   } else if (screen === 'battle' && game) {
     if (code === 'Escape' && !event.repeat) {
       if (mode === 'running') pause();
