@@ -70,11 +70,15 @@ it('carries lives into the Gauntlet after leaving it without completing a round'
 
 it('restores the carried lives after leaving before the first Gauntlet round ends', () => {
   const progress = newProgress();
-  let encoded: string | null = null;
-  const storage = {
-    getItem: () => encoded,
-    setItem: (_key: string, value: string) => { encoded = value; },
-  } as Storage;
+  const collection = new Map<string, string>();
+  const storage: Storage = {
+    get length() { return collection.size; },
+    clear: () => collection.clear(),
+    getItem: (key: string) => collection.get(key) ?? null,
+    key: (index: number) => [...collection.keys()][index] ?? null,
+    removeItem: (key: string) => collection.delete(key),
+    setItem: (key: string, value: string) => collection.set(key, value),
+  };
 
   recordCampaignRound(progress, 0, trainingFinal, 'won', []);
   saveProgress(storage, progress);
