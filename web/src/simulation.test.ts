@@ -164,6 +164,22 @@ describe('tank simulation', () => {
     expect(game.status).toBe('lost');
   });
 
+  it('chooses a safe green bank shot instead of one that rebounds through the shooter', () => {
+    const game = createGame(arena({
+      player: { x: 120, y: 140 },
+      enemies: [{ spawn: { x: 120, y: 55 }, type: tankType('green') }],
+    }), undefined, [], () => .5);
+    const [green] = game.enemies;
+    green.fireIn = 0;
+    step(game, .02, still);
+    expect(game.bullets).toHaveLength(1);
+    green.fireIn = 10;
+    step(game, 2, still);
+    expect(green.alive).toBe(true);
+    expect(game.points).toBe(0);
+    expect(game.status).toBe('lost');
+  });
+
   it('limits mine inventories per tank and lets fast black tanks dodge aimed shots', () => {
     const game = createGame(arena({ enemies: [{ spawn: { x: 150, y: 60 }, type: tankType('black') }] }), undefined, [], () => .5);
     const [black] = game.enemies;

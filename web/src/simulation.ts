@@ -222,6 +222,9 @@ function bankTarget(game: Game, shooter: Bot, target: Tank): Point | undefined {
     ['x', x + BULLET_RADIUS], ['x', x + w - BULLET_RADIUS],
   ] as const;
   type Edge = typeof edges[number];
+  const shooterBox = tankBox(shooter);
+  const avoidsShooter = (from: Point, to: Point) => !sweep(from, to.x - from.x, to.y - from.y, shooterBox, BULLET_RADIUS);
+  const clearFinalLeg = (from: Point) => avoidsShooter(from, target) && !blocked(game, from, target, BULLET_RADIUS);
   const reflect = (point: Point, [axis, edge]: Edge): Point => ({ ...point, [axis]: 2 * edge - point[axis] });
   const hitEdge = (from: Point, to: Point, [axis, edge]: Edge): Point | undefined => {
     const fraction = (edge - from[axis]) / (to[axis] - from[axis]);
@@ -236,13 +239,14 @@ function bankTarget(game: Game, shooter: Bot, target: Tank): Point | undefined {
       if (first === second) continue;
       const mirror = reflect(target, second);
       const a = hitEdge(shooter, reflect(mirror, first), first);
-      const b = a && hitEdge(a, mirror, second);
-      if (b && !blocked(game, b, target, BULLET_RADIUS)) return a;
+      if (!a) continue;
+      const b = hitEdge(a, mirror, second);
+      if (b && avoidsShooter(a, b) && clearFinalLeg(b)) return a;
     }
   }
   for (const edge of edges) {
     const bounce = hitEdge(shooter, reflect(target, edge), edge);
-    if (bounce && !blocked(game, bounce, target, BULLET_RADIUS)) return bounce;
+    if (bounce && clearFinalLeg(bounce)) return bounce;
   }
 }
 
