@@ -8,14 +8,18 @@ const BULLET_RADIUS = 3.5;
 const TAU = Math.PI * 2;
 
 export type Tank = Point & { id: number; alive: boolean; angle: number; bodyAngle: number };
-type Bot = Tank & { type: TankType; steer: number; decisionIn: number; fireIn: number };
+type Bot = Tank & { type: TankType; steer: number; decisionIn: number; fireIn: number; mineIn: number; visibleFor: number };
 export type Bullet = Point & { id: number; owner: number; vx: number; vy: number; ricochets: number };
+export type Mine = Point & { owner: number; fuse: number };
 export type Game = {
   level: Level;
   player: Tank;
   enemies: Bot[];
   allies: Bot[];
   bullets: Bullet[];
+  blocks: Rect[];
+  mines: Mine[];
+  blasts: (Point & { time: number })[];
   status: 'active' | 'won' | 'lost';
   upgrades: Upgrades;
   points: number;
@@ -23,13 +27,15 @@ export type Game = {
   random: () => number;
 };
 
-  const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const direction = (from: Point, to: Point) => Math.atan2(to.y - from.y, to.x - from.x);
 
 export function createGame(level: Level, upgrades: Upgrades = [0, 0, 0], removed: readonly number[] = [], random = Math.random): Game {
   const bot = ({ type, spawn }: Level['enemies'][number], id: number): Bot => ({
     ...spawn, id, alive: !removed.includes(id), angle: Math.PI, bodyAngle: Math.PI, type,
     steer: Math.PI, decisionIn: 0, fireIn: 0.7 + random() * 0.8,
+    mineIn: (type.mineInterval ?? Infinity) * (0.8 + random() * 0.4),
+    visibleFor: 1.5,
   });
   return {
     level,
@@ -37,6 +43,9 @@ export function createGame(level: Level, upgrades: Upgrades = [0, 0, 0], removed
     enemies: level.enemies.map((entry, index) => bot(entry, index + 1)),
     allies: (level.allies ?? []).map((entry, index) => bot(entry, -index - 1)),
     bullets: [],
+    blocks: [...(level.blocks ?? [])],
+    mines: [],
+    blasts: [],
     status: 'active',
     upgrades: [...upgrades],
     points: 0,
@@ -46,6 +55,7 @@ export function createGame(level: Level, upgrades: Upgrades = [0, 0, 0], removed
 }
 
 function allTanks(game: Game): Tank[] { return [game.player, ...game.enemies, ...game.allies]; }
+function barriers(game: Game): Rect[] { return [...game.level.walls, ...game.blocks]; }
 
 function tankBox(tank: Tank): Rect {
   return { x: tank.x - TANK_RADIUS, y: tank.y - TANK_RADIUS, w: 2 * TANK_RADIUS, h: 2 * TANK_RADIUS };
@@ -57,7 +67,7 @@ function contains(rect: Rect, x: number, y: number, margin = 0): boolean {
 
 function canOccupy(game: Game, tank: Tank, x: number, y: number): boolean {
   return contains(game.level.bounds, x, y, -TANK_RADIUS) &&
-    !game.level.walls.some(wall => contains(wall, x, y, TANK_RADIUS)) &&
+    !barriers(game).some(wall => contains(wall, x, y, TANK_RADIUS)) &&
     !allTanks(game).some(other => other !== tank && other.alive && contains(tankBox(other), x, y, TANK_RADIUS));
 }
 
@@ -70,7 +80,7 @@ function move(game: Game, tank: Tank, dx: number, dy: number): boolean {
   return true;
 }
 
-type Hit = { time: number; x: boolean; y: boolean };
+type Hit = { time: number; x: boolean; y: boolean; block?: Rect };
 
 function sweep(origin: Point, dx: number, dy: number, rect: Rect, margin = 0): Hit | undefined {
   let first = -Infinity;
@@ -98,7 +108,7 @@ function sweep(origin: Point, dx: number, dy: number, rect: Rect, margin = 0): H
 }
 
 function blocked(game: Game, from: Point, to: Point, margin = 0): boolean {
-  return game.level.walls.some(rect => sweep(from, to.x - from.x, to.y - from.y, rect, margin));
+  return barriers(game).some(rect => sweep(from, to.x - from.x, to.y - from.y, rect, margin));
 }
 
 export function shotLimit(game: Game, tank = game.player): number {
@@ -121,6 +131,7 @@ export function fire(game: Game, tank: Tank, target: Point): boolean {
   if (!contains(game.level.bounds, muzzle.x, muzzle.y, -BULLET_RADIUS) || blocked(game, tank, muzzle, BULLET_RADIUS)) return false;
   const speed = type?.bulletSpeed ?? 125 / (1 - game.upgrades[1] * 0.125);
   game.bullets.push({ ...muzzle, vx: cos * speed, vy: sin * speed, id: game.nextBullet++, owner: tank.id, ricochets: type?.numRicochets ?? 1 });
+  if (type?.stealth) (tank as Bot).visibleFor = 0.65;
   return true;
 }
 
@@ -135,7 +146,19 @@ function wallHit(game: Game, bullet: Bullet, dx: number, dy: number): Hit | unde
     const candidate = sweep(bullet, dx, dy, wall, BULLET_RADIUS);
     if (candidate && (!hit || candidate.time < hit.time)) hit = candidate;
   }
+  for (const block of game.blocks) {
+    const candidate = sweep(bullet, dx, dy, block, BULLET_RADIUS);
+    if (candidate && (!hit || candidate.time < hit.time)) hit = { ...candidate, block };
+  }
   return hit;
+}
+
+function knockOut(game: Game, tank: Tank): void {
+  if (!tank.alive) return;
+  tank.alive = false;
+  if (tank.id > 0) game.points += (tank as Bot).type.points;
+  if (!game.player.alive) game.status = 'lost';
+  else if (game.enemies.every(enemy => !enemy.alive)) game.status = 'won';
 }
 
 function updateBullet(game: Game, bullet: Bullet, dt: number, spent: Set<number>): void {
@@ -169,13 +192,13 @@ function updateBullet(game: Game, bullet: Bullet, dt: number, spent: Set<number>
       spent.add(bullet.id);
       spent.add(shell.id);
     } else if (target) {
-      target.alive = false;
       spent.add(bullet.id);
-      if (target.id > 0) game.points += (target as Bot).type.points;
-      if (!game.player.alive) game.status = 'lost';
-      else if (game.enemies.every(enemy => !enemy.alive)) game.status = 'won';
+      knockOut(game, target);
     } else if (wall) {
-      if (bullet.ricochets <= 0) {
+      if (wall.block) {
+        game.blocks = game.blocks.filter(block => block !== wall.block);
+        spent.add(bullet.id);
+      } else if (bullet.ricochets <= 0) {
         spent.add(bullet.id);
       } else {
         bullet.ricochets--;
@@ -191,6 +214,42 @@ function updateBullet(game: Game, bullet: Bullet, dt: number, spent: Set<number>
   }
 }
 
+function bankTarget(game: Game, shooter: Tank, target: Tank): Point | undefined {
+  const { x, y, w, h } = game.level.bounds;
+  for (const [axis, edge] of [
+    ['y', y + BULLET_RADIUS], ['y', y + h - BULLET_RADIUS],
+    ['x', x + BULLET_RADIUS], ['x', x + w - BULLET_RADIUS],
+  ] as const) {
+    const mirror = { ...target, [axis]: 2 * edge - target[axis] };
+    const advance = (edge - shooter[axis]) / (mirror[axis] - shooter[axis]);
+    const bounce = { x: shooter.x + (mirror.x - shooter.x) * advance, y: shooter.y + (mirror.y - shooter.y) * advance };
+    if (advance > 0 && advance < 1 && !blocked(game, shooter, bounce, BULLET_RADIUS) &&
+        !blocked(game, bounce, target, BULLET_RADIUS)) return bounce;
+  }
+}
+
+const BLAST_RADIUS = 49;
+
+export function layMine(game: Game, tank: Tank): boolean {
+  if (!tank.alive || game.status !== 'active' || game.mines.some(mine => mine.owner === tank.id)) return false;
+  game.mines.push({ x: tank.x, y: tank.y, owner: tank.id, fuse: 1.9 });
+  return true;
+}
+
+function updateMines(game: Game, elapsed: number): void {
+  game.blasts = game.blasts.filter(blast => (blast.time -= elapsed) > 0);
+  game.mines = game.mines.filter(mine => {
+    mine.fuse -= elapsed;
+    if (mine.fuse > 0) return true;
+    game.blasts.push({ x: mine.x, y: mine.y, time: 0.25 });
+    game.blocks = game.blocks.filter(block => distance(mine, { x: block.x + block.w / 2, y: block.y + block.h / 2 }) >= BLAST_RADIUS);
+    for (const tank of allTanks(game)) {
+      if (distance(mine, tank) < BLAST_RADIUS && !blocked(game, mine, tank)) knockOut(game, tank);
+    }
+    return false;
+  });
+}
+
 function updateBot(game: Game, enemy: Bot, targets: Tank[], dt: number): void {
   const { random } = game;
   const { type } = enemy;
@@ -199,6 +258,7 @@ function updateBot(game: Game, enemy: Bot, targets: Tank[], dt: number): void {
     return rank(a) - rank(b);
   })[0];
   if (!player) return;
+  enemy.visibleFor = Math.max(0, enemy.visibleFor - dt);
   const range = distance(enemy, player);
   const visible = range <= type.rangeOfSight && !blocked(game, enemy, player);
   const incoming = game.bullets.find(b => b.owner !== enemy.id && distance(b, enemy) < type.bulletSensingDistance &&
@@ -206,8 +266,16 @@ function updateBot(game: Game, enemy: Bot, targets: Tank[], dt: number): void {
 
   if (visible) aim(enemy, player);
   if (type.canMove) {
+    enemy.mineIn -= dt;
+    if (type.mineInterval && enemy.mineIn <= 0) {
+      layMine(game, enemy);
+      enemy.mineIn = type.mineInterval;
+    }
+    const mine = game.mines.find(mine => distance(mine, enemy) < BLAST_RADIUS + 12);
     enemy.decisionIn -= dt;
-    if (incoming) {
+    if (mine) {
+      if (distance(mine, enemy) > 0.01) enemy.steer = direction(mine, enemy);
+    } else if (incoming) {
       const perpendicular = Math.atan2(incoming.vy, incoming.vx) + Math.PI / 2;
       enemy.steer = perpendicular + ((enemy.x - incoming.x) * Math.cos(perpendicular) + (enemy.y - incoming.y) * Math.sin(perpendicular) < 0 ? Math.PI : 0);
     } else if (enemy.decisionIn <= 0) {
@@ -219,7 +287,10 @@ function updateBot(game: Game, enemy: Bot, targets: Tank[], dt: number): void {
       enemy.decisionIn = type.trackingCooldown * (0.5 + random());
     }
     const step = type.tankSpeed * dt;
-    if (!move(game, enemy, Math.cos(enemy.steer) * step, Math.sin(enemy.steer) * step)) enemy.decisionIn = 0;
+    if (!move(game, enemy, Math.cos(enemy.steer) * step, Math.sin(enemy.steer) * step)) {
+      enemy.decisionIn = 0;
+      if (mine) move(game, enemy, Math.sin(enemy.steer) * step, -Math.cos(enemy.steer) * step);
+    }
   }
 
   enemy.fireIn -= dt;
@@ -228,6 +299,10 @@ function updateBot(game: Game, enemy: Bot, targets: Tank[], dt: number): void {
     if (incoming && type.bulletShootingDownFrequency > 0 &&
         random() < 1 / type.bulletShootingDownFrequency && !blocked(game, enemy, incoming)) fire(game, enemy, incoming);
     else if (visible) fire(game, enemy, player);
+    else if (type.bankShots && range <= type.rangeOfSight) {
+      const bounce = bankTarget(game, enemy, player);
+      if (bounce) fire(game, enemy, bounce);
+    }
   }
 }
 
@@ -238,6 +313,8 @@ export function step(game: Game, elapsed: number, movement: Point): void {
   while (remaining > 1e-8 && game.status === 'active') {
     const dt = Math.min(remaining, 1 / 120);
     remaining -= dt;
+    updateMines(game, dt);
+    if (game.status !== 'active') break;
     move(game, game.player, movement.x / magnitude * speed * dt, movement.y / magnitude * speed * dt);
     for (const enemy of game.enemies) if (enemy.alive) updateBot(game, enemy, [game.player, ...game.allies], dt);
     for (const ally of game.allies) if (ally.alive) updateBot(game, ally, game.enemies, dt);

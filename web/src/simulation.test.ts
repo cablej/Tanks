@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { campaigns, type Level } from './content';
-import { createGame, fire, shotLimit, step } from './simulation';
+import { createGame, fire, layMine, shotLimit, step } from './simulation';
 
 const still = { x: 0, y: 0 };
 const sentry = campaigns[0].levels[0].enemies[0].type;
-const scout = campaigns[0].levels[2].enemies[0].type;
+const scout = campaigns.flatMap(pack => pack.levels).flatMap(level => level.enemies).find(enemy => enemy.type.id === 'gray')!.type;
 function arena(overrides: Partial<Level> = {}): Level {
   return {
     name: 'Arena',
@@ -72,5 +72,39 @@ describe('tank simulation', () => {
     expect(first.player).toEqual({ x: 50, y: 160 });
     expect(second.walls.map(wall => wall.y)).toEqual([71, 219]);
     expect(second.allies?.map(ally => ally.spawn)).toEqual([{ x: 68, y: 30 }, { x: 70, y: 276 }]);
+  });
+
+  it('destroys breakable cover with a shot while keeping it intact in the level data', () => {
+    const level = arena({ blocks: [{ x: 100, y: 48, w: 20, h: 24 }] });
+    const game = createGame(level);
+    expect(fire(game, game.player, { x: 160, y: 60 })).toBe(true);
+    step(game, .4, still);
+    expect(game.blocks).toHaveLength(0);
+    expect(game.bullets).toHaveLength(0);
+    expect(level.blocks).toHaveLength(1);
+  });
+
+  it('starts a mine fuse and destroys cover and nearby tanks when it expires', () => {
+    const game = createGame(arena({
+      blocks: [{ x: 32, y: 89, w: 13, h: 13 }],
+      enemies: [{ spawn: { x: 76, y: 60 }, type: { ...sentry, rangeOfSight: 0 } }],
+    }));
+    expect(layMine(game, game.player)).toBe(true);
+    expect(layMine(game, game.player)).toBe(false);
+    step(game, 1.8, { x: -0.8, y: 1 });
+    expect(game.mines).toHaveLength(1);
+    step(game, .15, still);
+    expect(game.mines).toHaveLength(0);
+    expect(game.blocks).toHaveLength(0);
+    expect(game.status).toBe('won');
+  });
+
+  it('lets mine-layer AI leave a mine while remaining mobile', () => {
+    const yellow = campaigns.flatMap(pack => pack.levels).flatMap(level => level.enemies).find(enemy => enemy.type.id === 'yellow')!.type;
+    const game = createGame(arena({ enemies: [{ spawn: { x: 140, y: 110 }, type: { ...yellow, rangeOfSight: 0 } }] }), undefined, [], () => .2);
+    game.enemies[0].mineIn = 0;
+    step(game, .4, still);
+    expect(game.mines[0].owner).toBe(1);
+    expect(game.mines[0].x).not.toBe(game.enemies[0].x);
   });
 });

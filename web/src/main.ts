@@ -1,308 +1,333 @@
 import './style.css';
-import { art } from './assets';
 import { campaigns, type Point } from './content';
-import { buyUpgrade, loadProgress, MAX_UPGRADE, newCheckpoint, newProgress, resolveRound, saveProgress, type Checkpoint, type Upgrade, upgradeCost, upgradeNames } from './progress';
-import { createRenderer, type Joystick } from './renderer';
-import { aim, createGame, fire, type Game, HEIGHT, shotLimit, step, WIDTH } from './simulation';
+import { buyUpgrade, loadProgress, MAX_UPGRADE, newCheckpoint, newProgress, resolveRound, saveProgress, type Checkpoint, type Upgrade, upgradeCost } from './progress';
+import { centers, createRenderer, type BattleMode, type Joystick, type ShopAlert, upgradeButtons } from './renderer';
+import { aim, createGame, fire, type Game, HEIGHT, layMine, step, WIDTH } from './simulation';
 
-const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
-const canvas = byId<HTMLCanvasElement>('arena');
-const levelSelect = byId<HTMLSelectElement>('levels');
-const overlay = byId('arena-overlay');
-const action = byId<HTMLButtonElement>('match-next');
-const pause = byId<HTMLButtonElement>('pause');
-const render = createRenderer(canvas);
-const screenIds = ['menu', 'play-screen', 'tutorial', 'shop'] as const;
-type Screen = typeof screenIds[number];
-let screen: Screen = 'menu';
+const canvas = document.querySelector<HTMLCanvasElement>('#arena')!;
+const renderer = createRenderer(canvas);
+type Screen = 'home' | 'tutorial' | 'shop' | 'battle';
 
 let storage: Storage | undefined;
 try { storage = window.localStorage; } catch { /* Play without a save when storage is blocked. */ }
 const progress = storage ? loadProgress(storage) : newProgress();
 const persist = () => { if (storage) saveProgress(storage, progress); };
-const displayPoints = () => { byId('points').textContent = String(progress.points); };
 
-let packIndex = 0;
-let checkpoint: Checkpoint = newCheckpoint();
-const campaign = () => campaigns[packIndex];
+let screen: Screen = progress.tutorialSeen ? 'home' : 'tutorial';
+let lesson = 0;
+let alert: ShopAlert | undefined;
+let pack = 0;
+let selected = progress.checkpoints[campaigns[0].id]?.level ?? 0;
+let checkpoint = newCheckpoint();
 let game: Game | undefined;
-let mode: 'ready' | 'running' | 'paused' | 'ended' = 'ready';
-let mouseAim: Point | undefined;
-let nextAction = () => {};
-const keys = new Set<string>();
-const touchPoints = new Map<number, { origin: Point; dragged: boolean }>();
-let joystick: Joystick | undefined;
+let playedLevel = 1;
+let roundLives = 3;
+let mode: BattleMode = 'ready';
+let message = '';
+let afterRound = 0;
+let advanceRound = () => {};
+let credited = 0;
+let scroll = 0;
+let settle: { from: number; started: number } | undefined;
+const restingJoystick = { origin: { x: 50, y: HEIGHT - 50 }, vector: { x: 0, y: 0 } };
+let joystick: Joystick = restingJoystick;
 let joystickId: number | undefined;
-let creditedPoints = 0;
+let mouseAim: Point | undefined;
+const pointers = new Map<number, { origin: Point; dragged: boolean; started: number }>();
+const keys = new Set<string>();
 
-function clearInputs(): void {
+function clearInput(): void {
   keys.clear();
-  touchPoints.clear();
-  joystick = undefined;
+  pointers.clear();
+  joystick = { origin: joystick.origin, vector: restingJoystick.vector };
   joystickId = undefined;
+  mouseAim = undefined;
 }
 
-function showScreen(next: Screen): void {
-  clearInputs();
+function setScreen(next: Screen): void {
+  clearInput();
   screen = next;
-  for (const id of screenIds) byId(id).hidden = id !== next;
+  canvas.setAttribute('aria-label', `Simply Tanks: ${next}`);
 }
 
-function showMenu(): void {
-  game = undefined;
-  mode = 'ready';
-  showScreen('menu');
-  const pack = campaign();
-  byId('pack-count').textContent = `${packIndex + 1} / ${campaigns.length}`;
-  byId('pack-name').textContent = pack.name;
-  byId('pack-details').textContent = pack.subtitle;
-  levelSelect.replaceChildren(...pack.levels.map((level, index) => new Option(`${index + 1}. ${level.name}`, String(index))));
-  levelSelect.value = String(progress.checkpoints[pack.id]?.level ?? 0);
+function home(): void {
+  const campaign = campaigns[pack];
+  selected = progress.checkpoints[campaign.id]?.level ?? 0;
+  scroll = 0;
+  settle = undefined;
+  setScreen('home');
 }
 
-function showOverlay(kicker: string, title: string, details: string, button: string, callback: () => void): void {
-  byId('match-kicker').textContent = kicker;
-  byId('match-title').textContent = title;
-  byId('match-details').textContent = details;
-  action.textContent = button;
-  nextAction = callback;
-  overlay.hidden = false;
-  pause.disabled = true;
-  action.focus({ preventScroll: true });
+function turnPage(direction: number): void {
+  const next = Math.min(campaigns.length - 1, Math.max(0, pack + direction));
+  scroll += (next - pack) * WIDTH * .75;
+  if (next !== pack) {
+    pack = next;
+    selected = progress.checkpoints[campaigns[pack].id]?.level ?? 0;
+  }
+  settle = { from: scroll, started: performance.now() };
 }
 
 function startRound(): void {
-  const pack = campaign();
-  const level = pack.levels[checkpoint.level];
-  game = createGame(level, progress.upgrades, checkpoint.removed);
+  const campaign = campaigns[pack];
+  game = createGame(campaign.levels[checkpoint.level], progress.upgrades, checkpoint.removed);
+  playedLevel = campaigns.slice(0, pack).reduce((total, item) => total + item.levels.length, 0) + checkpoint.level + 1;
+  roundLives = checkpoint.lives;
+  credited = 0;
   mode = 'ready';
-  mouseAim = undefined;
-  creditedPoints = 0;
-  showScreen('play-screen');
-  byId('level-number').textContent = `LEVEL ${checkpoint.level + 1} / ${pack.levels.length}`;
-  byId('level-name').textContent = level.name;
-  byId('lives').textContent = String(checkpoint.lives);
-  updateAmmo();
-  showOverlay(pack.name, level.name, 'Destroy every rival tank. Watch for ricochets.', 'Begin battle', resume);
+  setScreen('battle');
+  joystick = restingJoystick;
 }
 
-function updateAmmo(): void {
-  if (!game) return;
-  const capacity = shotLimit(game);
-  const free = capacity - game.bullets.filter(shot => shot.owner === 0).length;
-  byId('ammo').textContent = `${free} / ${capacity}`;
-}
-
-function resume(): void {
-  if (!game) return;
-  mode = 'running';
-  action.blur();
-  pause.disabled = false;
-  overlay.hidden = true;
-}
-
-function pauseRound(): void {
-  if (mode !== 'running' || screen !== 'play-screen') return;
-  mode = 'paused';
-  clearInputs();
-  showOverlay('HOLD POSITION', 'Paused', 'Take a breather. Your tank will be right here.', 'Resume battle', resume);
+function play(): void {
+  const id = campaigns[pack].id;
+  const saved = progress.checkpoints[id];
+  checkpoint = saved?.level === selected ? saved : newCheckpoint(selected);
+  progress.checkpoints[id] = checkpoint;
+  persist();
+  startRound();
 }
 
 function finish(outcome: 'won' | 'lost'): void {
   if (!game) return;
+  clearInput();
   mode = 'ended';
-  clearInputs();
-  const pack = campaign();
-  const result = resolveRound(checkpoint, outcome, pack.levels.length, game.enemies.filter(enemy => !enemy.alive).map(enemy => enemy.id));
+  const campaign = campaigns[pack];
+  const result = resolveRound(checkpoint, outcome, campaign.levels.length, game.enemies.filter(enemy => !enemy.alive).map(enemy => enemy.id));
+  message = outcome === 'won' ? (result.bonusLife ? 'You won! You earned a life!' : 'You won!') : 'You lost!';
+  const carry = checkpoint.lives + Number(result.bonusLife);
   checkpoint = result.checkpoint;
-  progress.checkpoints[pack.id] = checkpoint;
+  progress.checkpoints[campaign.id] = checkpoint;
+  if (result.complete && outcome === 'won' && pack + 1 < campaigns.length) {
+    const next = campaigns[pack + 1];
+    progress.checkpoints[next.id] = { ...newCheckpoint(), lives: carry };
+    advanceRound = () => {
+      pack++;
+      checkpoint = progress.checkpoints[next.id];
+      startRound();
+    };
+  } else {
+    advanceRound = result.complete ? home : startRound;
+  }
   persist();
-  byId('lives').textContent = String(result.complete && outcome === 'lost' ? 0 : checkpoint.lives);
-  const heading = outcome === 'won' ? (result.complete ? 'Campaign cleared' : 'Level cleared') : (result.complete ? 'Game over' : 'Tank down');
-  const detail = outcome === 'won'
-    ? result.bonusLife ? 'Fifth win! You earned a bonus life.' : 'All rival tanks eliminated.'
-    : result.complete ? 'You are out of lives. The campaign resets.' : `${checkpoint.lives} ${checkpoint.lives === 1 ? 'life' : 'lives'} left. Defeated rivals stay down.`;
-  showOverlay(outcome === 'won' ? 'MISSION COMPLETE' : 'BATTLE REPORT', heading, detail,
-    result.complete ? 'Campaign menu' : outcome === 'won' ? 'Next level' : 'Retry level', result.complete ? showMenu : startRound);
+  afterRound = .5;
 }
 
-const lessons = [
-  ['Move your tank', 'Use WASD or arrow keys. On touch screens, drag anywhere in the arena to use a floating joystick.'],
-  ['Aim and fire', 'Aim with the pointer and click to fire. On touch screens, tap where you want to shoot. You can tap with a second finger while dragging.'],
-  ['Bank a shot', 'Your shots bounce once off walls and the edge. Try going around a wall or banking a round off the border. Ricochets can also hit your own tank.'],
-  ['Save your ammo', 'Only a limited number of rounds can be on the field. Shots can knock each other out to free up space.'],
-  ['Make every life count', 'You start with three lives and earn one every fifth win. Upgrade tank speed, bullet speed or bullet count with points earned in battle.'],
-];
-let lessonIndex = 0;
-
-function showLesson(): void {
-  byId<HTMLImageElement>('tutorial-page').src = art.lessons[lessonIndex];
-  byId('lesson-title').textContent = lessons[lessonIndex][0];
-  byId('lesson-detail').textContent = lessons[lessonIndex][1];
-  byId('tutorial-count').textContent = `${lessonIndex + 1} / ${lessons.length}`;
-  byId<HTMLButtonElement>('tutorial-prev').disabled = lessonIndex === 0;
-  byId<HTMLButtonElement>('tutorial-next').disabled = lessonIndex === lessons.length - 1;
+function tutorial(): void {
+  lesson = 0;
+  setScreen('tutorial');
 }
 
-function showShop(): void {
-  showScreen('shop');
-  const list = byId('upgrade-list');
-  list.replaceChildren();
-  for (const [index, name] of upgradeNames.entries()) {
-    const level = progress.upgrades[index];
-    const cost = upgradeCost(level);
-    const row = document.createElement('div');
-    row.className = 'upgrade';
-    const label = document.createElement('div');
-    const title = document.createElement('strong');
-    const rank = document.createElement('span');
-    const button = document.createElement('button');
-    title.textContent = name;
-    rank.textContent = `${'●'.repeat(level)}${'○'.repeat(MAX_UPGRADE - level)}`;
-    rank.setAttribute('aria-label', `Rank ${level} of ${MAX_UPGRADE}`);
-    button.textContent = level >= MAX_UPGRADE ? 'Maxed' : `Buy for ${cost} pts`;
-    button.setAttribute('aria-label', `${button.textContent}: ${name}`);
-    button.disabled = level >= MAX_UPGRADE || progress.points < cost;
-    button.addEventListener('click', () => {
-      if (buyUpgrade(progress, index as Upgrade)) {
-        persist();
-        displayPoints();
-        showShop();
-      }
-    });
-    label.append(title, rank);
-    row.append(label, button);
-    list.append(row);
+function advanceLesson(): void {
+  if (++lesson === 5) {
+    progress.tutorialSeen = true;
+    persist();
+    home();
   }
 }
 
-function click(id: string, callback: () => void): void { byId(id).addEventListener('click', callback); }
-byId<HTMLImageElement>('play-icon').src = art.play;
-byId<HTMLImageElement>('upgrade-icon').src = art.upgrade;
-byId<HTMLImageElement>('tutorial-icon').src = art.tutorial;
-const pauseImage = new Image();
-pauseImage.src = art.pause;
-pauseImage.alt = '';
-pause.append(pauseImage);
-click('prev-pack', () => { packIndex = (packIndex + campaigns.length - 1) % campaigns.length; showMenu(); });
-click('next-pack', () => { packIndex = (packIndex + 1) % campaigns.length; showMenu(); });
-click('play', () => {
-  const saved = progress.checkpoints[campaign().id];
-  const selected = Number(levelSelect.value);
-  checkpoint = saved?.level === selected ? saved : newCheckpoint(selected);
-  progress.checkpoints[campaign().id] = checkpoint;
-  persist();
-  startRound();
-});
-click('match-next', () => nextAction());
-click('match-exit', showMenu);
-click('pause', pauseRound);
-byId('home').addEventListener('click', event => { event.preventDefault(); showMenu(); });
-click('tutorial-button', () => {
-  lessonIndex = 0;
-  progress.tutorialSeen = true;
-  persist();
-  showScreen('tutorial');
-  showLesson();
-});
-click('tutorial-prev', () => { lessonIndex--; showLesson(); });
-click('tutorial-next', () => { lessonIndex++; showLesson(); });
-click('shop-button', showShop);
-document.querySelectorAll('.back').forEach(button => button.addEventListener('click', showMenu));
+function askUpgrade(index: Upgrade): void {
+  alert = { upgrade: index, available: progress.upgrades[index] < MAX_UPGRADE && progress.points >= upgradeCost(progress.upgrades[index]) };
+}
 
-function world(event: PointerEvent): Point {
-  const rect = canvas.getBoundingClientRect();
-  return { x: (event.clientX - rect.left) / rect.width * WIDTH, y: (event.clientY - rect.top) / rect.height * HEIGHT };
+function inBox(p: Point, center: Point, width: number, height = width): boolean {
+  return Math.abs(p.x - center.x) < width / 2 && Math.abs(p.y - center.y) < height / 2;
+}
+
+function at(e: PointerEvent): Point {
+  const box = canvas.getBoundingClientRect();
+  return { x: (e.clientX - box.left) * WIDTH / box.width, y: (e.clientY - box.top) * HEIGHT / box.height };
+}
+
+function homeTap(point: Point): void {
+  if (inBox(point, centers.upgrade, 64)) {
+    alert = undefined;
+    setScreen('shop');
+  } else if (inBox(point, centers.tutorial, 64)) {
+    tutorial();
+  } else if (inBox(point, centers.gameCenter, 64)) {
+    return;
+  } else if (inBox(point, centers.play, 64) ||
+      inBox(point, centers.preview, WIDTH * .7, HEIGHT * .7)) {
+    play();
+  }
+}
+
+function shopTap(point: Point): void {
+  if (alert) {
+    if (inBox(point, { x: WIDTH / 2, y: HEIGHT / 2 + 37 }, 270, 44)) {
+      if (alert.available && point.x > WIDTH / 2 && buyUpgrade(progress, alert.upgrade)) persist();
+      alert = undefined;
+    }
+  } else if (inBox(point, centers.back, 64)) {
+    home();
+  } else {
+    const row = upgradeButtons.findIndex(button => inBox(point, button, 40));
+    if (row >= 0) askUpgrade(row as Upgrade);
+  }
+}
+
+function pause(): void {
+  mode = 'paused';
+  clearInput();
 }
 
 canvas.addEventListener('pointerdown', event => {
-  if (!game || mode !== 'running' || event.button !== 0) return;
-  const point = world(event);
-  if (event.pointerType === 'mouse') {
-    mouseAim = point;
-    fire(game, game.player, point);
-  } else {
-    mouseAim = undefined;
-    canvas.setPointerCapture(event.pointerId);
-    touchPoints.set(event.pointerId, { origin: point, dragged: false });
+  if (event.button !== 0) return;
+  const point = at(event);
+  canvas.focus({ preventScroll: true });
+  if (screen === 'tutorial') {
+    advanceLesson();
+    return;
   }
+  if (screen === 'shop') {
+    shopTap(point);
+    return;
+  }
+  if (screen === 'battle' && game) {
+    if (mode === 'ready') { mode = 'running'; return; }
+    if (mode === 'paused') {
+      if (inBox(point, centers.exit, 60)) home();
+      else mode = 'running';
+      return;
+    }
+    if (mode !== 'running') return;
+    if (inBox(point, centers.pause, 40)) { pause(); return; }
+    if (event.pointerType === 'mouse') {
+      mouseAim = point;
+      fire(game, game.player, point);
+      return;
+    }
+    mouseAim = undefined;
+  }
+  canvas.setPointerCapture(event.pointerId);
+  pointers.set(event.pointerId, { origin: point, dragged: false, started: event.timeStamp });
 });
+
 canvas.addEventListener('pointermove', event => {
-  if (!game || mode !== 'running') return;
-  const point = world(event);
+  const point = at(event);
+  const track = pointers.get(event.pointerId);
+  if (screen === 'home' && track) {
+    const dx = point.x - track.origin.x;
+    if (Math.abs(dx) > 5) {
+      track.dragged = true;
+      settle = undefined;
+      scroll = dx;
+    }
+    return;
+  }
+  if (screen !== 'battle' || mode !== 'running' || !game) return;
   if (event.pointerType === 'mouse') {
     mouseAim = point;
     return;
   }
-  const touch = touchPoints.get(event.pointerId);
-  if (!touch) return;
-  const dx = point.x - touch.origin.x;
-  const dy = point.y - touch.origin.y;
+  if (!track) return;
+  const dx = point.x - track.origin.x;
+  const dy = point.y - track.origin.y;
   const length = Math.hypot(dx, dy);
-  if (!touch.dragged && length < 6) return;
-  touch.dragged = true;
+  if (!track.dragged && length < 6) return;
+  track.dragged = true;
   if (joystickId !== undefined && joystickId !== event.pointerId) return;
   joystickId = event.pointerId;
   const divisor = Math.max(35, length);
-  joystick = { origin: touch.origin, vector: { x: dx / divisor, y: dy / divisor } };
+  joystick = { origin: track.origin, vector: { x: dx / divisor, y: dy / divisor } };
 });
 
-function releasePointer(event: PointerEvent): void {
-  const touch = touchPoints.get(event.pointerId);
-  if (event.type === 'pointerup' && touch && !touch.dragged && game && mode === 'running') fire(game, game.player, world(event));
-  touchPoints.delete(event.pointerId);
-  if (joystickId === event.pointerId) {
-    joystick = undefined;
-    joystickId = undefined;
+function release(event: PointerEvent): void {
+  const track = pointers.get(event.pointerId);
+  if (!track) return;
+  pointers.delete(event.pointerId);
+  const point = at(event);
+  if (screen === 'home') {
+    if (event.type !== 'pointerup') turnPage(0);
+    else if (track.dragged) {
+      const delta = point.x - track.origin.x;
+      turnPage(delta < -100 ? 1 : delta > 100 ? -1 : 0);
+    } else homeTap(point);
+  } else if (screen === 'battle' && game && mode === 'running') {
+    if (event.type === 'pointerup' && !track.dragged) {
+      if (event.timeStamp - track.started >= 450) layMine(game, game.player);
+      else fire(game, game.player, point);
+    }
+    if (joystickId === event.pointerId) {
+      joystick = { origin: joystick.origin, vector: restingJoystick.vector };
+      joystickId = undefined;
+    }
   }
 }
-canvas.addEventListener('pointerup', releasePointer);
-canvas.addEventListener('pointercancel', releasePointer);
-canvas.addEventListener('lostpointercapture', releasePointer);
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('lostpointercapture', release);
 
-const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
+const movement = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
 window.addEventListener('keydown', event => {
-  if (screen !== 'play-screen' || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.code === 'Escape') {
-    if (mode === 'running') pauseRound();
-    else if (mode === 'paused') resume();
-    return;
-  }
-  if (!movementKeys.has(event.code)) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const { code } = event;
+  if (![...movement, 'Enter', 'Space', 'Escape', 'KeyM'].includes(code)) return;
   event.preventDefault();
-  if (mode === 'ready') resume();
-  if (mode === 'running') keys.add(event.code);
+  if (screen === 'tutorial' && !event.repeat) {
+    if (code === 'Enter' || code === 'Space') advanceLesson();
+    else if (code === 'Escape') { progress.tutorialSeen = true; persist(); home(); }
+  } else if (screen === 'home' && !event.repeat) {
+    if (code === 'ArrowRight' || code === 'ArrowLeft') turnPage(code === 'ArrowRight' ? 1 : -1);
+    else if (code === 'ArrowUp' || code === 'ArrowDown') {
+      const count = campaigns[pack].levels.length;
+      selected = (selected + count + (code === 'ArrowUp' ? 1 : -1)) % count;
+    } else if (code === 'Enter' || code === 'Space') play();
+  } else if (screen === 'shop' && code === 'Escape') {
+    if (alert) alert = undefined;
+    else home();
+  } else if (screen === 'battle' && game) {
+    if (code === 'Escape' && !event.repeat) {
+      if (mode === 'running') pause();
+      else if (mode === 'paused') mode = 'running';
+    } else if (mode === 'ready' && (movement.includes(code) || code === 'Enter' || code === 'Space')) {
+      mode = 'running';
+    }
+    if (mode !== 'running') return;
+    if (movement.includes(code)) keys.add(code);
+    else if (code === 'KeyM' && !event.repeat) layMine(game, game.player);
+  }
 });
 window.addEventListener('keyup', event => keys.delete(event.code));
-window.addEventListener('blur', clearInputs);
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRound(); });
+window.addEventListener('blur', clearInput);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'running' && screen === 'battle') pause();
+});
 
 const pressed = (...codes: string[]) => Number(codes.some(code => keys.has(code)));
-let last = performance.now();
+let previous = performance.now();
 function frame(now: number): void {
-  const elapsed = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  if (game && screen === 'play-screen') {
+  const elapsed = Math.min(.05, (now - previous) / 1000);
+  previous = now;
+  if (screen === 'home') {
+    if (settle) {
+      const fraction = Math.min(1, (now - settle.started) / 500);
+      scroll = settle.from * (1 - fraction * fraction);
+      if (fraction === 1) settle = undefined;
+    }
+    renderer.home(pack, campaigns[pack].name, scroll);
+  } else if (screen === 'tutorial') renderer.tutorial(lesson);
+  else if (screen === 'shop') renderer.shop(progress, alert);
+  else if (game) {
     if (mode === 'running') {
-      const movement = joystick?.vector ?? {
+      if (mouseAim) aim(game.player, mouseAim);
+      const move = joystickId === undefined ? {
         x: pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft'),
         y: pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp'),
-      };
-      if (mouseAim) aim(game.player, mouseAim);
-      step(game, elapsed, movement);
-      if (game.points > creditedPoints) {
-        progress.points += game.points - creditedPoints;
-        creditedPoints = game.points;
-        displayPoints();
+      } : joystick.vector;
+      step(game, elapsed, move);
+      if (game.points !== credited) {
+        progress.points += game.points - credited;
+        credited = game.points;
         persist();
       }
-      updateAmmo();
       if (game.status !== 'active') finish(game.status);
+    } else if (mode === 'ended' && (afterRound -= elapsed) <= 0) advanceRound();
+    if (screen === 'battle' && game) {
+      renderer.battle(game, mode, playedLevel, roundLives, joystick, message);
     }
-    render(game, joystick);
   }
   requestAnimationFrame(frame);
 }
-displayPoints();
-showMenu();
 requestAnimationFrame(frame);

@@ -15,11 +15,11 @@ npm ci
 npm run dev
 ```
 
-Choose a campaign and open **Tutorial** for illustrated instructions. Move with **WASD** or arrow keys, aim with the mouse, and click to fire. On a touch screen, drag in the playfield to move with the joystick and tap to fire. You can fire with a second finger while dragging. Press **Esc** to pause or resume. The arena keeps its landscape aspect ratio.
+Tap through the five original tutorial slides, then swipe the home preview to pick a level pack and tap the preview or Play icon. Move with **WASD** or arrow keys, aim with the mouse, click to fire, and press **M** to lay a mine. On a touch screen, drag in the playfield to move with the joystick, tap to fire, or press and hold to lay a mine. You can fire with a second finger while dragging. Press **Esc** to pause or resume. The original 568 × 320 landscape scene scales uniformly with black letterboxing as needed.
 
 Run `npm test` for simulation and save tests, `npm run build` to build the static site into `web/dist/`, and `npm run preview` to preview it.
 
-The first two arenas use measurements and colors from the original iPhone screenshots in `Tanks/Images.xcassets`. The original `levels.txt` and `tanktypes.txt` were served from `http://Montablo.eu5.org/Tanks/` and are no longer available there. The port bundles reconstructed layouts, inferred tank behavior, and additional original layouts as JSON. The two red tanks visible in the second screenshot are AI allies in this solo port. Game Center features are not included.
+The first two arenas use measurements and colors from the original iPhone screenshots in `Tanks/Images.xcassets`. The original `levels.txt` and `tanktypes.txt` were served from `http://Montablo.eu5.org/Tanks/` and are no longer available there. The other 48 layouts are original arenas inspired by the Wii Play Tanks campaign, with bank-shot snipers, mine-layers, stealth tanks, and breakable cover. Clear the first pack to progress into the second with your remaining lives. The two red tanks visible in the second screenshot are AI allies in this solo port. The original Game Center icon is visible but does not open Apple leaderboards.
 
 ### Build the iOS app
 

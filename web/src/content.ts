@@ -10,6 +10,7 @@ export type Level = {
   wallColor?: string;
   bounds: Rect;
   walls: Rect[];
+  blocks?: Rect[];
   player: Point;
   enemies: { type: TankType; spawn: Point }[];
   allies?: { type: TankType; spawn: Point }[];
@@ -28,6 +29,7 @@ export const campaigns = packs.map(pack => ({
     wallColor: level.wallColor,
     bounds: rect(level.bounds),
     walls: level.walls.map(rect),
+    blocks: level.blocks?.map(rect),
     player: point(level.player),
     allies: level.allies?.map(spawn => ({ type: typesById.get('support')!, spawn: point(spawn) })),
     enemies: level.enemies.map(([id, x, y]) => {
