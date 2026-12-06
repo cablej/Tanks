@@ -58,9 +58,22 @@ it('carries lives and the bonus into a fresh Gauntlet after completing it', () =
   expect(progress.checkpoints[gauntlet.id]).toEqual(result.nextCheckpoint);
 });
 
-it('does not resume a default Gauntlet checkpoint left by an older version', () => {
+it('preserves three lives after a first-level Gauntlet loss with no defeated rivals', () => {
   const progress = newProgress();
-  progress.checkpoints[gauntlet.id] = newCheckpoint();
+  const { nextCheckpoint } = recordCampaignRound(progress, 0, { ...trainingFinal, lives: 3 }, 'won', []);
+  expect(nextCheckpoint?.lives).toBe(4);
+  recordCampaignRound(progress, 1, nextCheckpoint!, 'lost', []);
+  expect(progress.checkpoints[gauntlet.id]).toEqual(newCheckpoint());
+
   const result = recordCampaignRound(progress, 0, trainingFinal, 'won', []);
-  expect(result.nextCheckpoint?.lives).toBe(7);
+  expect(result.nextCheckpoint).toEqual(newCheckpoint());
+  expect(progress.checkpoints[gauntlet.id]).toEqual(newCheckpoint());
+});
+
+it('resumes a legacy Gauntlet checkpoint without changing its format', () => {
+  const legacy = newProgress();
+  legacy.checkpoints[gauntlet.id] = newCheckpoint();
+  const progress = loadProgress({ getItem: () => JSON.stringify(legacy) } as unknown as Storage);
+  const result = recordCampaignRound(progress, 0, trainingFinal, 'won', []);
+  expect(result.nextCheckpoint).toEqual(newCheckpoint());
 });

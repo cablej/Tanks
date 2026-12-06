@@ -95,11 +95,10 @@ export function recordCampaignRound(progress: Progress, pack: number, checkpoint
   if (result.complete) {
     delete progress.checkpoints[id];
     if (outcome === 'won' && next) {
-      const saved = progress.checkpoints[next.id];
-      nextCheckpoint = saved && (saved.level > 0 || saved.lives !== START_LIVES || saved.removed.length > 0)
-        ? saved
-        : { ...newCheckpoint(), lives: checkpoint.lives + Number(result.bonusLife) };
-      progress.checkpoints[next.id] = nextCheckpoint;
+      nextCheckpoint = progress.checkpoints[next.id] ??= {
+        ...newCheckpoint(),
+        lives: checkpoint.lives + Number(result.bonusLife),
+      };
     }
   } else {
     progress.checkpoints[id] = result.checkpoint;
