@@ -86,3 +86,23 @@ export function resolveRound(checkpoint: Checkpoint, outcome: 'won' | 'lost', st
     bonusLife: false,
   };
 }
+
+export function recordCampaignRound(progress: Progress, pack: number, checkpoint: Checkpoint, outcome: 'won' | 'lost', removed: number[]) {
+  const { id, levels } = campaigns[pack];
+  const result = resolveRound(checkpoint, outcome, levels.length, removed);
+  const next = campaigns[pack + 1];
+  let nextCheckpoint: Checkpoint | undefined;
+  if (result.complete) {
+    delete progress.checkpoints[id];
+    if (outcome === 'won' && next) {
+      const saved = progress.checkpoints[next.id];
+      nextCheckpoint = saved && (saved.level > 0 || saved.lives !== START_LIVES || saved.removed.length > 0)
+        ? saved
+        : { ...newCheckpoint(), lives: checkpoint.lives + Number(result.bonusLife) };
+      progress.checkpoints[next.id] = nextCheckpoint;
+    }
+  } else {
+    progress.checkpoints[id] = result.checkpoint;
+  }
+  return { ...result, nextCheckpoint };
+}

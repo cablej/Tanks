@@ -1,6 +1,6 @@
 import './style.css';
 import { campaigns, type Point } from './content';
-import { buyUpgrade, loadProgress, MAX_UPGRADE, newCheckpoint, newProgress, resolveRound, saveProgress, type Checkpoint, type Upgrade, upgradeCost } from './progress';
+import { buyUpgrade, loadProgress, MAX_UPGRADE, newCheckpoint, newProgress, recordCampaignRound, saveProgress, type Checkpoint, type Upgrade, upgradeCost } from './progress';
 import { centers, createRenderer, type BattleMode, type Joystick, type ShopAlert, upgradeButtons } from './renderer';
 import { aim, createGame, fire, type Game, HEIGHT, layMine, step, WIDTH } from './simulation';
 
@@ -84,18 +84,14 @@ function finish(outcome: 'won' | 'lost'): void {
   if (!game) return;
   clearInput();
   mode = 'ended';
-  const campaign = campaigns[pack];
-  const result = resolveRound(checkpoint, outcome, campaign.levels.length, game.enemies.filter(enemy => !enemy.alive).map(enemy => enemy.id));
+  const result = recordCampaignRound(progress, pack, checkpoint, outcome, game.enemies.filter(enemy => !enemy.alive).map(enemy => enemy.id));
   message = outcome === 'won' ? (result.bonusLife ? 'You won! You earned a life!' : 'You won!') : 'You lost!';
-  const carry = checkpoint.lives + Number(result.bonusLife);
   checkpoint = result.checkpoint;
-  progress.checkpoints[campaign.id] = checkpoint;
-  if (result.complete && outcome === 'won' && pack + 1 < campaigns.length) {
-    const next = campaigns[pack + 1];
-    progress.checkpoints[next.id] ??= { ...newCheckpoint(), lives: carry };
+  const { nextCheckpoint } = result;
+  if (nextCheckpoint) {
     advanceRound = () => {
       pack++;
-      checkpoint = progress.checkpoints[next.id];
+      checkpoint = nextCheckpoint;
       startRound();
     };
   } else {
