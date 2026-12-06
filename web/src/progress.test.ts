@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { campaigns } from './content';
-import { buyUpgrade, loadProgress, newCheckpoint, newProgress, recordCampaignRound, resolveRound, saveProgress } from './progress';
+import { buyUpgrade, loadProgress, newCheckpoint, newProgress, recordCampaignRound, resolveRound, saveProgress, startCampaign } from './progress';
 
 it('subtracts a life while retaining defeated rivals, and resets when lives are gone', () => {
   const first = resolveRound(newCheckpoint(2), 'lost', 8, [1, 3]);
@@ -55,7 +55,17 @@ it('carries lives and the bonus into a fresh Gauntlet after completing it', () =
   expect(progress.checkpoints[gauntlet.id]).toBeUndefined();
   const result = recordCampaignRound(progress, 0, trainingFinal, 'won', []);
   expect(result.nextCheckpoint).toEqual({ level: 0, lives: 7, removed: [] });
-  expect(progress.checkpoints[gauntlet.id]).toEqual(result.nextCheckpoint);
+  expect(progress.checkpoints[gauntlet.id]).toBeUndefined();
+});
+
+it('carries lives into the Gauntlet after leaving it without completing a round', () => {
+  const progress = newProgress();
+  expect(startCampaign(progress, 1)).toEqual(newCheckpoint());
+  expect(progress.checkpoints[gauntlet.id]).toBeUndefined();
+
+  const result = recordCampaignRound(progress, 0, trainingFinal, 'won', []);
+  expect(result.nextCheckpoint).toEqual({ level: 0, lives: 7, removed: [] });
+  expect(progress.checkpoints[gauntlet.id]).toBeUndefined();
 });
 
 it('preserves three lives after a first-level Gauntlet loss with no defeated rivals', () => {

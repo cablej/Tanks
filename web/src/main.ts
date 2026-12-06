@@ -1,6 +1,6 @@
 import './style.css';
 import { campaigns, type Point } from './content';
-import { buyUpgrade, loadProgress, MAX_UPGRADE, newCheckpoint, newProgress, recordCampaignRound, saveProgress, type Checkpoint, type Upgrade, upgradeCost } from './progress';
+import { buyUpgrade, loadProgress, MAX_UPGRADE, newCheckpoint, newProgress, recordCampaignRound, saveProgress, startCampaign, type Checkpoint, type Upgrade, upgradeCost } from './progress';
 import { centers, createRenderer, type BattleMode, type Joystick, type ShopAlert, upgradeButtons } from './renderer';
 import { aim, createGame, fire, type Game, HEIGHT, layMine, step, WIDTH } from './simulation';
 
@@ -74,9 +74,7 @@ function startRound(): void {
 }
 
 function play(): void {
-  const id = campaigns[pack].id;
-  checkpoint = progress.checkpoints[id] ??= newCheckpoint();
-  persist();
+  checkpoint = startCampaign(progress, pack);
   startRound();
 }
 

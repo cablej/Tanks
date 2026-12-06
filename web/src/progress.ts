@@ -19,6 +19,10 @@ export function newProgress(): Progress {
 
 export function newCheckpoint(level = 0): Checkpoint { return { level, lives: START_LIVES, removed: [] }; }
 
+export function startCampaign(progress: Progress, pack: number, lives = START_LIVES): Checkpoint {
+  return progress.checkpoints[campaigns[pack].id] ?? { ...newCheckpoint(), lives };
+}
+
 const storageKey = 'simply-tanks:v1';
 
 export function loadProgress(storage: Storage): Progress {
@@ -90,18 +94,13 @@ export function resolveRound(checkpoint: Checkpoint, outcome: 'won' | 'lost', st
 export function recordCampaignRound(progress: Progress, pack: number, checkpoint: Checkpoint, outcome: 'won' | 'lost', removed: number[]) {
   const { id, levels } = campaigns[pack];
   const result = resolveRound(checkpoint, outcome, levels.length, removed);
-  const next = campaigns[pack + 1];
-  let nextCheckpoint: Checkpoint | undefined;
   if (result.complete) {
     delete progress.checkpoints[id];
-    if (outcome === 'won' && next) {
-      nextCheckpoint = progress.checkpoints[next.id] ??= {
-        ...newCheckpoint(),
-        lives: checkpoint.lives + Number(result.bonusLife),
-      };
-    }
   } else {
     progress.checkpoints[id] = result.checkpoint;
   }
+  const nextCheckpoint = result.complete && outcome === 'won' && campaigns[pack + 1]
+    ? startCampaign(progress, pack + 1, checkpoint.lives + Number(result.bonusLife))
+    : undefined;
   return { ...result, nextCheckpoint };
 }
