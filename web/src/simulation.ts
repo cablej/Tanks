@@ -37,16 +37,17 @@ export function createGame(level: Level, upgrades: Upgrades = [0, 0, 0], removed
     mineIn: (type.mineInterval ?? Infinity) * (0.8 + random() * 0.4),
     visibleFor: 1.5,
   });
+  const enemies = level.enemies.map((entry, index) => bot(entry, index + 1));
   return {
     level,
     player: { ...level.player, id: 0, alive: true, angle: Math.PI, bodyAngle: Math.PI },
-    enemies: level.enemies.map((entry, index) => bot(entry, index + 1)),
+    enemies,
     allies: (level.allies ?? []).map((entry, index) => bot(entry, -index - 1)),
     bullets: [],
     blocks: [...(level.blocks ?? [])],
     mines: [],
     blasts: [],
-    status: 'active',
+    status: enemies.some(enemy => enemy.alive) ? 'active' : 'won',
     upgrades: [...upgrades],
     points: 0,
     nextBullet: 0,

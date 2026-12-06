@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { campaigns, type Level } from './content';
+import { newCheckpoint, resolveRound } from './progress';
 import { createGame, fire, layMine, shotLimit, step } from './simulation';
 
 const still = { x: 0, y: 0 };
@@ -97,6 +98,21 @@ describe('tank simulation', () => {
     expect(game.mines).toHaveLength(0);
     expect(game.blocks).toHaveLength(0);
     expect(game.status).toBe('won');
+  });
+
+  it('charges a life for a mine trade with the last rival and clears the empty retry', () => {
+    const level = arena({ enemies: [{ spawn: { x: 76, y: 60 }, type: { ...sentry, rangeOfSight: 0 } }] });
+    const game = createGame(level);
+    expect(layMine(game, game.player)).toBe(true);
+    step(game, 2, still);
+    expect(game.status).toBe('lost');
+    const removed = game.enemies.filter(enemy => !enemy.alive).map(enemy => enemy.id);
+    expect(removed).toEqual([1]);
+    const { checkpoint } = resolveRound(newCheckpoint(), 'lost', 2, removed);
+    expect(checkpoint.lives).toBe(2);
+    const retry = createGame(level, undefined, checkpoint.removed);
+    expect(retry.status).toBe('won');
+    expect(retry.points).toBe(0);
   });
 
   it('lets mine-layer AI leave a mine while remaining mobile', () => {
