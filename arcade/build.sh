@@ -19,5 +19,6 @@ npm --prefix "$scratch/pushy/web" run build
 out="$root/arcade/dist"
 mkdir -p "$out/tanks" "$out/pushy-balloon"
 cp "$root/arcade/index.html" "$out/index.html"
+cp -R "$root/arcade/assets" "$out/"
 cp -R "$root/web/dist/." "$out/tanks/"
 cp -R "$scratch/pushy/web/dist/." "$out/pushy-balloon/"
