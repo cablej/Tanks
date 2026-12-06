@@ -57,3 +57,33 @@ it('introduces the Wii-inspired roster in order and increases encounter density'
   expect(levels.slice(20, 33).every(level => level.enemies.length >= 4)).toBe(true);
   expect(levels.slice(33).every(level => level.enemies.length >= 5)).toBe(true);
 });
+
+it('uses non-overlapping grid cover and ramps up the amount of cover across the campaign', () => {
+  const levels = campaigns.flatMap(pack => pack.levels);
+  const measure = (start: number, end: number) => {
+    const band = levels.slice(start - 1, end);
+    let totalTiles = 0;
+    let totalCork = 0;
+    for (const level of band) {
+      const occupied = new Set<string>();
+      for (const rect of [...level.walls, ...(level.blocks ?? [])]) {
+        expect([(rect.x - 9) % 25, (rect.y - 10) % 25, rect.w % 25, rect.h % 25], level.name).toEqual([0, 0, 0, 0]);
+        for (let y = rect.y; y < rect.y + rect.h; y += 25) {
+          for (let x = rect.x; x < rect.x + rect.w; x += 25) {
+            const key = `${x},${y}`;
+            expect(occupied.has(key), level.name).toBe(false);
+            occupied.add(key);
+          }
+        }
+      }
+      totalTiles += occupied.size;
+      totalCork += level.blocks?.length ?? 0;
+    }
+    return { tiles: totalTiles / band.length, cork: totalCork / band.length };
+  };
+  const bands = [measure(3, 8), measure(9, 17), measure(18, 33), measure(34, 50)];
+  for (let i = 1; i < bands.length; i++) {
+    expect(bands[i].tiles).toBeGreaterThan(bands[i - 1].tiles);
+    expect(bands[i].cork).toBeGreaterThan(bands[i - 1].cork);
+  }
+});
