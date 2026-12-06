@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { campaigns, type Level, type Point } from './content';
+import { campaigns, type Level, type Point, WORLD_SIZE, worlds } from './content';
 
 function isClear(level: Level, x: number, y: number, radius: number): boolean {
   const { bounds, walls, blocks = [] } = level;
@@ -134,5 +134,31 @@ it('fields six to eight enemies in every arena from level 40 onwards', () => {
   for (const level of levels.slice(39)) {
     expect(level.enemies.length, level.name).toBeGreaterThanOrEqual(6);
     expect(level.enemies.length, level.name).toBeLessThanOrEqual(8);
+  }
+});
+
+it('groups the campaign into five-stage worlds with distinct themes and a showcase', () => {
+  const levels = campaigns.flatMap(pack => pack.levels);
+  expect(WORLD_SIZE).toBe(5);
+  expect(worlds).toHaveLength(10);
+  expect(levels.length).toBe(WORLD_SIZE * worlds.length);
+  for (const field of ['name', 'motif', 'background'] as const) {
+    expect(new Set(worlds.map(world => world[field])).size).toBe(worlds.length);
+  }
+  for (const [i, world] of worlds.entries()) {
+    const start = i * WORLD_SIZE;
+    const stages = levels.slice(start, start + WORLD_SIZE);
+    for (const [offset, stage] of stages.entries()) {
+      expect(stage.world, stage.name).toBe(world);
+      if (start + offset < 2) continue;
+      expect(stage.background, stage.name).toBe(world.background);
+      expect(stage.wallColor, stage.name).toBe(world.wallColor);
+    }
+    const featured = stages.map(stage => stage.enemies.filter(enemy => enemy.type.id === world.featuredEnemy).length);
+    if (i > 0 && i < worlds.length - 1) {
+      expect(featured.slice(1, -1).every(count => count > 0), world.name).toBe(true);
+    }
+    expect(featured.at(-1), world.name).toBeGreaterThan(0);
+    expect(featured.at(-1), world.name).toBeGreaterThanOrEqual(Math.max(...featured.slice(0, -1)));
   }
 });

@@ -230,7 +230,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         sprite(art.exit, centers.exit, 60);
         label('Tap the screen to resume.', WIDTH / 2, HEIGHT / 2, 35);
       } else if (mode === 'ready') {
-        label('Tap the screen to begin.', WIDTH / 2, HEIGHT / 2, 40);
+        if (level > 2 && game.level.world) {
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+          ctx.shadowBlur = 3;
+          label(game.level.world.name, WIDTH / 2, HEIGHT / 2 - 17, 36);
+          label('Tap the screen to begin.', WIDTH / 2, HEIGHT / 2 + 17, 25);
+          ctx.restore();
+        } else {
+          label('Tap the screen to begin.', WIDTH / 2, HEIGHT / 2, 40);
+        }
       } else if (mode === 'ended') {
         label(message, WIDTH / 2, HEIGHT / 2, message.length > 20 ? 35 : 45);
       }
