@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#152c31" />
+    <title>Simply Tanks</title>
+  </head>
+  <body>
+    <main class="cabinet">
+      <header class="masthead">
+        <a id="home" href="#" class="brand" aria-label="Simply Tanks home"><span class="mark" aria-hidden="true">✣</span> SIMPLY TANKS</a>
+        <div class="wallet"><span>POINTS</span><strong id="points">0</strong></div>
+      </header>
+      <section id="menu" class="screen menu">
+        <div class="intro"><p class="eyebrow">THE RICOCHET ARCADE</p><h1>Simply<br />Tanks</h1><p>Find the angle.<br />Knock out every rival.</p></div>
+        <div class="selector">
+          <div class="selector-title"><span>CAMPAIGN</span><span id="pack-count"></span></div>
+          <div class="pack">
+            <button id="prev-pack" class="arrow" aria-label="Previous campaign">‹</button>
+            <div><h2 id="pack-name"></h2><p id="pack-details"></p></div>
+            <button id="next-pack" class="arrow" aria-label="Next campaign">›</button>
+          </div>
+          <label>STARTING LEVEL <select id="levels"></select></label>
+          <button class="primary" id="play"><img alt="" id="play-icon" /> <span>Play campaign</span> <span aria-hidden="true">›</span></button>
+          <div class="utility">
+            <button id="tutorial-button"><img alt="" id="tutorial-icon" /> Tutorial</button>
+            <button id="shop-button"><img alt="" id="upgrade-icon" /> Upgrades</button>
+          </div>
+        </div>
+      </section>
+      <section id="play-screen" class="screen play-screen" aria-label="Battlefield" hidden>
+        <div class="battlebar">
+          <div><span id="level-number"></span><strong id="level-name"></strong></div>
+          <div><span>LIVES</span><strong id="lives"></strong></div>
+          <div><span>AMMO</span><strong id="ammo"></strong></div>
+          <button id="pause" aria-label="Pause"></button>
+        </div>
+        <div class="arena">
+          <canvas id="arena" width="568" height="320" aria-label="Top-down tank arena"></canvas>
+          <div id="arena-overlay" class="arena-overlay" hidden>
+            <div class="match-card">
+              <p class="eyebrow" id="match-kicker"></p>
+              <h2 id="match-title"></h2>
+              <p id="match-details"></p>
+              <div class="match-actions"><button id="match-next" class="primary"></button><button id="match-exit">Return to menu</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="tutorial" class="screen tutorial" hidden>
+        <div class="detail-heading"><div><p class="eyebrow">FIELD MANUAL</p><h2>How to play</h2></div><button class="back">Back</button></div>
+        <div class="tutorial-content">
+          <img id="tutorial-page" alt="Illustrated instructions from the original game" />
+          <div><h3 id="lesson-title"></h3><p id="lesson-detail"></p>
+            <div class="lesson-actions"><button id="tutorial-prev" aria-label="Previous tutorial page">‹</button><span id="tutorial-count"></span><button id="tutorial-next" aria-label="Next tutorial page">›</button></div>
+          </div>
+        </div>
+      </section>
+      <section id="shop" class="screen shop" hidden>
+        <div class="detail-heading"><div><p class="eyebrow">UPGRADE BAY</p><h2>Build a better tank</h2></div><button class="back">Back</button></div>
+        <p>Earn points by knocking out rival tanks. Spend them on permanent upgrades.</p>
+        <div id="upgrade-list"></div>
+      </section>
+      <footer><span class="legend"><kbd>WASD</kbd> move <kbd>Click</kbd> aim &amp; fire</span><span class="legend"><kbd>Drag</kbd> joystick <kbd>Tap</kbd> fire</span></footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
