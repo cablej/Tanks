@@ -1,0 +1,12 @@
+[
+  {"name":"Boot Camp","motif":"Open training lanes","featuredEnemy":"gray","background":"#426b72","wallColor":"#90d2c4"},
+  {"name":"Rocket Depot","motif":"Loading bays and straight firing lanes","featuredEnemy":"marine","background":"#43566d","wallColor":"#f4aa77"},
+  {"name":"The Bastions","motif":"Paired pillboxes and crossfire","featuredEnemy":"green","background":"#565947","wallColor":"#d3cc9c"},
+  {"name":"Mineworks","motif":"Switchbacks and mine-laying lanes","featuredEnemy":"yellow","background":"#674f43","wallColor":"#e5ac57"},
+  {"name":"Corkworks","motif":"Layered breakable barricades","featuredEnemy":"pink","background":"#67485b","wallColor":"#d8acbb"},
+  {"name":"Ricochet Hall","motif":"Long polished rails and bank-shot angles","featuredEnemy":"green","background":"#314964","wallColor":"#82c6f0"},
+  {"name":"Castle Siege","motif":"Keeps, curtain walls and breach points","featuredEnemy":"violet","background":"#4b4767","wallColor":"#b9a6e6"},
+  {"name":"Ghost Town","motif":"Empty streets and paired buildings","featuredEnemy":"white","background":"#414d59","wallColor":"#b6c7cc"},
+  {"name":"Gauntlet Run","motif":"A succession of guarded gates","featuredEnemy":"marine","background":"#6b4242","wallColor":"#f48d74"},
+  {"name":"Black Ops","motif":"Linked strongpoints and a final redoubt","featuredEnemy":"black","background":"#736369","wallColor":"#e6c65c"}
+]
