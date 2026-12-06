@@ -110,8 +110,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (!alert) return;
       ctx.fillStyle = '#0006';
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      const left = WIDTH / 2 - 135;
+      const right = WIDTH / 2 + 135;
+      const top = HEIGHT / 2 - 59;
+      const bottom = HEIGHT / 2 + 59;
+      const radius = 12;
       ctx.beginPath();
-      ctx.roundRect(WIDTH / 2 - 135, HEIGHT / 2 - 59, 270, 118, 12);
+      ctx.moveTo(left + radius, top);
+      ctx.arcTo(right, top, right, bottom, radius);
+      ctx.arcTo(right, bottom, left, bottom, radius);
+      ctx.arcTo(left, bottom, left, top, radius);
+      ctx.arcTo(left, top, right, top, radius);
+      ctx.closePath();
       ctx.fillStyle = '#eeeef1';
       ctx.fill();
       if (alert.available) {
