@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-pushy_ref=fd0fe76474d220f7da4bf9a1a400b038ae81ce68
+pushy_ref=4903cfa3c322fad493ec448496008d8e7b5f8b7c
 
 curl --fail --silent --show-error --location --max-time 60 \
   "https://codeload.github.com/cablej/Pushy-Ballon/tar.gz/$pushy_ref" \
